@@ -71,7 +71,7 @@ _MODULES = [
               "website", "status", "lead_source", "campaign", "city", "country", "assigned_to", "description"],
         groups=[("Overview", ["company", "status", "lead_source", "campaign", "title", "website"]),
                 ("Contact details", ["email", "phone_work", "phone_mobile", "city", "country"])],
-        search=["first_name", "last_name", "company", "email", "title"], filters=["status", "lead_source"],
+        search=["first_name", "last_name", "company", "email", "title", "lead_code"], filters=["status", "lead_source"],
         kanban="status", kanban_exclude=["Converted"], card=["company", "lead_source"], activities=True,
     ),
     Module(
