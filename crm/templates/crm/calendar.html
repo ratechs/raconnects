@@ -1,0 +1,27 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Calendar{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ title }}</h1><div class="muted">Meetings, calls and task due dates</div></div>
+  <div class="actions">
+    <a class="btn icon-btn" href="?y={{ prev.year }}&amp;m={{ prev.month }}" aria-label="Previous month">{% icon 'chevron-left' 16 %}</a>
+    <a class="btn" href="{% url 'calendar' %}">Today</a>
+    <a class="btn icon-btn" href="?y={{ next.year }}&amp;m={{ next.month }}" aria-label="Next month">{% icon 'chevron-right' 16 %}</a>
+    {% if user_can_create %}<a class="btn primary" href="{% murl 'create' 'meetings' %}">{% icon 'plus' 16 %} Meeting</a>{% endif %}
+  </div>
+</div>
+<div class="card" style="overflow:hidden">
+  <div class="cal">
+    {% for d in weekdays %}<div class="dow">{{ d }}</div>{% endfor %}
+    {% for week in weeks %}{% for day in week %}
+      <div class="day {% if not day.in_month %}out{% endif %} {% if day.today %}today{% endif %}">
+        <span class="num">{{ day.date.day }}</span>
+        {% for ev in day.items %}
+          <a class="ev {{ ev.kind }} {% if ev.done %}done{% endif %}" href="{% murl 'detail' ev.module ev.obj.pk %}" title="{{ ev.obj.name }}">{{ ev.time|date:"H:i" }} {{ ev.obj.name }}</a>
+        {% endfor %}
+      </div>
+    {% endfor %}{% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}{{ module.plural }} board{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="{% murl 'list' module.key %}">{{ module.plural }}</a></div>
+    <h1>{{ module.plural }} board</h1>
+    <div class="muted">Drag cards between columns to update their {{ module.kanban }}.</div>
+  </div>
+  <div class="actions">
+    <a class="btn {% if mine %}primary{% endif %}" href="?{% if not mine %}mine=1{% endif %}">Mine only</a>
+    <a class="btn" href="{% murl 'list' module.key %}">{% icon 'list' 16 %} List</a>
+    {% if user_can_create %}<a class="btn primary" href="{% murl 'create' module.key %}">{% icon 'plus' 16 %} New {{ module.label|lower }}</a>{% endif %}
+  </div>
+</div>
+
+<div class="board" data-move-url="{% murl 'move' module.key '__ID__' %}">
+  {% for col in columns %}
+  <section class="kcol">
+    <div class="kcol-head">
+      <span>{{ col.label }}</span>
+      <small><span data-count>{{ col.count }}</span>{% if col.total %} · {{ col.total|money }}{% endif %}</small>
+    </div>
+    <div class="kcol-body" data-value="{{ col.value }}">
+      {% for item in col.items %}
+      <article class="kcard" draggable="true" data-id="{{ item.pk }}">
+        <a class="title" href="{% murl 'detail' module.key item.pk %}">{{ item }}</a>
+        <div class="meta">{% for f in module.card %}<span>{% fval item f %}</span>{% endfor %}</div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

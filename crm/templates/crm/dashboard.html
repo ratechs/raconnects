@@ -1,0 +1,113 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Welcome back, {{ user.first_name|default:user.username }}</h1>
+    <div class="muted">{{ now|date:"l, j F Y" }}</div>
+  </div>
+  {% if user_can_create %}
+  <div class="actions">
+    <a class="btn" href="{% murl 'create' 'leads' %}">{% icon 'leads' 16 %} Add lead</a>
+    <a class="btn" href="{% murl 'create' 'tasks' %}">{% icon 'tasks' 16 %} Add task</a>
+    <a class="btn primary" href="{% murl 'create' 'opportunities' %}">{% icon 'plus' 16 %} New opportunity</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="grid kpis">
+  {% for k in kpis %}
+  <div class="card kpi">
+    <div class="label">{{ k.label }}</div>
+    <div class="value">{% if k.money %}{{ k.value|money }}{% else %}{{ k.value }}{% endif %}</div>
+    <div class="sub">{{ k.sub }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid two" style="margin-bottom:16px">
+  <section class="card">
+    <div class="card-head"><h2>Sales pipeline</h2><a href="{% murl 'kanban' 'opportunities' %}">Open board →</a></div>
+    <div class="card-body">
+      {% for row in funnel %}
+      <div class="bar-row">
+        <span>{{ row.stage }} <span class="muted">· {{ row.count }}</span></span>
+        <div class="bar"><span style="width: {{ row.pct }}%"></span></div>
+        <span class="num" style="text-align:right">{{ row.amount|money }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Leads by source</h2></div>
+    <div class="card-body">
+      {% if donut_css %}
+      <div class="donut-wrap">
+        <div class="donut" style="background: {{ donut_css }}" role="img" aria-label="Leads by source"></div>
+        <ul class="legend">{% for l in donut_legend %}<li><i style="background: {{ l.color }}"></i> {{ l.label }} <span class="muted">{{ l.count }} · {{ l.pct }}%</span></li>{% endfor %}</ul>
+      </div>
+      {% else %}<div class="empty">No leads yet.</div>{% endif %}
+    </div>
+  </section>
+</div>
+
+<div class="grid eq" style="margin-bottom:16px">
+  <section class="card">
+    <div class="card-head"><h2>Closed-won revenue · last 6 months</h2></div>
+    <div class="card-body"><div class="cols">
+      {% for m in months %}
+        <div class="col"><span>{{ m.amount|money }}</span><div class="stick" style="height: {{ m.pct }}%"></div><span>{{ m.label }}</span></div>
+      {% endfor %}
+    </div></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Open cases by priority</h2><a href="{% murl 'kanban' 'cases' %}">Open board →</a></div>
+    <div class="card-body">
+      {% for p in priorities %}
+      <div class="bar-row" style="grid-template-columns: 60px 1fr 40px">
+        <span>{{ p.label }}</span><div class="bar"><span style="width: {{ p.pct }}%"></span></div><span style="text-align:right">{{ p.count }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<div class="grid eq" style="margin-bottom:16px">
+  <section class="card">
+    <div class="card-head"><h2>My open tasks</h2><a href="{% murl 'list' 'tasks' %}?mine=1">View all →</a></div>
+    {% if my_tasks %}<ul class="timeline">{% for t in my_tasks %}
+      <li><span class="tl-icon">{% icon 'tasks' 16 %}</span><div>
+        <a href="{% murl 'detail' 'tasks' t.pk %}"><strong>{{ t.name }}</strong></a>
+        <div class="muted">{% if t.due_date %}Due {{ t.due_date|date:"d M, H:i" }}{% else %}No due date{% endif %} · <span class="badge {{ t.priority|badge }}">{{ t.priority }}</span></div>
+      </div></li>{% endfor %}</ul>
+    {% else %}<div class="empty">You're all caught up.</div>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Upcoming</h2><a href="{% url 'calendar' %}">Calendar →</a></div>
+    {% if meetings or calls %}<ul class="timeline">
+      {% for x in meetings %}<li><span class="tl-icon">{% icon 'meetings' 16 %}</span><div><a href="{% murl 'detail' 'meetings' x.pk %}"><strong>{{ x.name }}</strong></a><div class="muted">Meeting · {{ x.start|date:"D d M, H:i" }}</div></div></li>{% endfor %}
+      {% for x in calls %}<li><span class="tl-icon">{% icon 'calls' 16 %}</span><div><a href="{% murl 'detail' 'calls' x.pk %}"><strong>{{ x.name }}</strong></a><div class="muted">Call · {{ x.start|date:"D d M, H:i" }}</div></div></li>{% endfor %}
+    </ul>{% else %}<div class="empty">Nothing scheduled.</div>{% endif %}
+  </section>
+</div>
+
+<div class="grid eq">
+  <section class="card">
+    <div class="card-head"><h2>Recent leads</h2><a href="{% murl 'list' 'leads' %}">View all →</a></div>
+    {% if recent_leads %}<div class="table-wrap"><table><tbody>
+      {% for l in recent_leads %}<tr>
+        <td><strong><a href="{% murl 'detail' 'leads' l.pk %}">{{ l }}</a></strong><div class="muted">{{ l.company }}</div></td>
+        <td>{% fval l 'status' %}</td><td class="hide-sm">{% fval l 'assigned_to' %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="empty">No leads yet.</div>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Open cases</h2><a href="{% murl 'list' 'cases' %}">View all →</a></div>
+    {% if recent_cases %}<div class="table-wrap"><table><tbody>
+      {% for c in recent_cases %}<tr>
+        <td><strong><a href="{% murl 'detail' 'cases' c.pk %}">{{ c }}</a></strong><div class="muted">{{ c.account|default_if_none:"" }}</div></td>
+        <td>{% fval c 'priority' %}</td><td>{% fval c 'status' %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<div class="empty">No open cases.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_NAME: suitecrm_django
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: ₹{DJANGO_SECRET_KEY:-change-me-to-a-long-random-string}
+      DJANGO_ALLOWED_HOSTS: ₹{DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      CSRF_TRUSTED_ORIGINS: ₹{CSRF_TRUSTED_ORIGINS:-http://localhost:8000}
+      DJANGO_SECURE_COOKIES: "0"          # set to 1 when serving over HTTPS
+      SEED_DEMO: ₹{SEED_DEMO:-1}
+      ADMIN_PASSWORD: ₹{ADMIN_PASSWORD:-admin123}
+    volumes:
+      - media_data:/app/media
+
+volumes:
+  mongo_data:
+  media_data:

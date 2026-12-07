@@ -1,0 +1,105 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}{{ obj }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="{% murl 'list' module.key %}">{{ module.plural }}</a></div>
+    <h1>{{ obj }}</h1>
+    {% if parent %}<div class="muted">Related to <a href="{% murl 'detail' parent_module.key parent.pk %}">{{ parent }}</a> ({{ parent_module.label }})</div>{% endif %}
+  </div>
+  <div class="actions">
+    {% if module.key == 'leads' and not obj.converted and can_edit %}<a class="btn primary" href="{% url 'lead_convert' obj.pk %}">{% icon 'arrow' 16 %} Convert lead</a>{% endif %}
+    {% if module.key == 'documents' %}<a class="btn" href="{% url 'document_download' obj.pk %}">{% icon 'download' 16 %} Download</a>{% endif %}
+    {% if can_edit %}<a class="btn" href="{% murl 'edit' module.key obj.pk %}">{% icon 'edit' 16 %} Edit</a>{% endif %}
+    {% if can_delete %}<a class="btn danger" href="{% murl 'delete' module.key obj.pk %}">{% icon 'trash' 16 %} Delete</a>{% endif %}
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="stack">
+    {% for title, fields in groups %}
+    <section class="card">
+      <div class="card-head"><h2>{{ title }}</h2></div>
+      <div class="card-body"><dl class="dl">
+        {% for label, name in fields %}<div><dt>{{ label }}</dt><dd>{% fval obj name %}</dd></div>{% endfor %}
+      </dl></div>
+    </section>
+    {% endfor %}
+
+    {% if obj.description %}
+    <section class="card">
+      <div class="card-head"><h2>{% if module.key == 'notes' %}Note{% else %}Description{% endif %}</h2></div>
+      <div class="card-body">{% fval obj 'description' %}</div>
+    </section>
+    {% endif %}
+
+    {% if module.inline %}
+    <section class="card">
+      <div class="card-head"><h2>Line items</h2></div>
+      {% if lines %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th></tr></thead>
+        <tbody>{% for line in lines %}
+          <tr><td>{{ line.name }}</td><td class="num">{{ line.quantity|floatformat:"-2" }}</td><td class="num">{{ line.unit_price|money }}</td><td class="num">{{ line.line_total|money }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      <div class="totals">
+        <div><span class="muted">Subtotal</span><span>{{ obj.subtotal|money }}</span></div>
+        <div><span class="muted">Discount</span><span>{{ obj.discount_percent }}%</span></div>
+        <div><span class="muted">Tax</span><span>{{ obj.tax_percent }}%</span></div>
+        <div class="grand"><span>Total</span><span>{{ obj.total|money }}</span></div>
+      </div>
+      {% else %}<div class="empty">No line items yet. Edit the quote to add some.</div>{% endif %}
+    </section>
+    {% endif %}
+
+    {% for rel in related %}
+    <section class="card">
+      <div class="card-head">
+        <h2>{{ rel.title }} <span class="muted">({{ rel.items|length }})</span></h2>
+        {% if can_create %}<a class="btn small" href="{% murl 'create' rel.module.key %}?{{ rel.fk }}={{ obj.pk }}">{% icon 'plus' 14 %} New</a>{% endif %}
+      </div>
+      {% if rel.items %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>{{ rel.module.label }}</th>{% for l in rel.labels %}<th>{{ l }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for item in rel.items %}
+          <tr><td><strong><a href="{% murl 'detail' rel.module.key item.pk %}">{{ item }}</a></strong></td>
+            {% for c in rel.cols %}<td>{% fval item c %}</td>{% endfor %}</tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% else %}<div class="empty">Nothing here yet.</div>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+
+  {% if activity_modules %}
+  <aside class="stack">
+    <section class="card">
+      <div class="card-head"><h2>Activity</h2></div>
+      {% if can_create %}
+      <div class="card-body actions">
+        {% for am in activity_modules %}
+          <a class="btn small" href="{% murl 'create' am.key %}?parent_module={{ module.key }}&amp;parent_id={{ obj.pk }}">{% icon am.icon 14 %} {{ am.label }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if timeline %}
+      <ul class="timeline">
+        {% for item in timeline %}
+        <li>
+          <span class="tl-icon">{% icon item.module.icon 16 %}</span>
+          <div>
+            <a href="{% murl 'detail' item.module.key item.obj.pk %}"><strong>{{ item.obj }}</strong></a>
+            <div class="muted">{{ item.module.label }} · {{ item.when|date:"d M Y, H:i" }}
+              {% if item.obj.status %} · <span class="badge {{ item.obj.status|badge }}">{{ item.obj.status }}</span>{% endif %}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">No activity logged yet.</div>{% endif %}
+    </section>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

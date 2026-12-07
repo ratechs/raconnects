@@ -1,0 +1,75 @@
+{% load static crm_tags %}<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf" content="{{ csrf_token }}">
+  <title>{% block title %}Dashboard{% endblock %} · CRM</title>
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("crm-theme"); } catch (e) {}
+      if (!t && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
+      document.documentElement.setAttribute("data-theme", t || "light");
+    })();
+  </script>
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{% url 'dashboard' %}"><img src="{% get_logo %}" alt="Company Logo" class="company-logo"></a>
+    <nav class="nav">
+      <a href="{% url 'dashboard' %}" class="{% if current_view == 'dashboard' %}active{% endif %}">{% icon 'dashboard' %} Dashboard</a>
+      <a href="{% url 'calendar' %}" class="{% if current_view == 'calendar' %}active{% endif %}">{% icon 'calendar' %} Calendar</a>
+      {% for title, mods in nav %}
+        <div class="nav-title">{{ title }}</div>
+        {% for mod in mods %}
+          <a href="{% murl 'list' mod.key %}" class="{% if current_module == mod.key %}active{% endif %}">{% icon mod.icon %} {{ mod.plural }}</a>
+        {% endfor %}
+      {% endfor %}
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn icon-btn burger" type="button" data-nav-toggle aria-label="Toggle navigation">{% icon 'menu' %}</button>
+      <form class="search" action="{% url 'search' %}" method="get" role="search">
+        {% icon 'search' 16 %}
+        <label class="sr" for="global-q">Search</label>
+        <input id="global-q" name="q" type="search" placeholder="Search accounts, contacts, leads…" value="{{ request.GET.q|default:'' }}">
+      </form>
+      <span class="grow"></span>
+      {% if user_can_create %}
+      <details class="menu">
+        <summary class="btn primary">{% icon 'plus' 16 %} <span class="hide-sm">New</span></summary>
+        <div class="menu-pop">
+          {% for title, mods in nav %}{% for mod in mods %}
+            <a href="{% murl 'create' mod.key %}">{% icon mod.icon 16 %} {{ mod.label }}</a>
+          {% endfor %}{% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <button class="btn icon-btn" type="button" data-theme-toggle aria-label="Toggle dark mode">{% icon 'moon' %}</button>
+      <details class="menu">
+        <summary class="avatar" aria-label="Account menu">{{ user|initials }}</summary>
+        <div class="menu-pop">
+          <div style="padding:8px 10px"><strong>{{ user|display_name }}</strong><div class="muted">{{ role|title }}</div></div>
+          <a href="{% url 'profile' %}">{% icon 'user' 16 %} Profile &amp; password</a>
+          {% if user.is_staff %}<a href="{% url 'admin:index' %}">{% icon 'dashboard' 16 %} Admin &amp; users</a>{% endif %}
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">{% icon 'arrow' 16 %} Sign out</button></form>
+        </div>
+      </details>
+    </header>
+
+    <main class="content">
+      {% if messages %}
+        <div class="msgs" role="status">{% for message in messages %}<div class="msg {{ message.tags }}">{{ message }}</div>{% endfor %}</div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="{% static 'crm/app.js' %}" defer></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{% load static crm_tags %}<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · CRM</title>
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("crm-theme"); } catch (e) {}
+      if (!t && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) t = "dark";
+      document.documentElement.setAttribute("data-theme", t || "light");
+    })();
+  </script>
+  <link rel="stylesheet" href="{% static 'crm/app.css' %}">
+</head>
+<body>
+<div class="auth">
+  <form class="card auth-card" method="post" novalidate>
+    {% csrf_token %}
+    <span class="brand" style="padding:0"><span class="logo">{% icon 'accounts' 16 %}</span> Suite<span style="color:var(--accent)">DJ</span></span>
+    <h1>Sign in</h1>
+    <div class="muted">Welcome back — enter your details to continue.</div>
+    {% if form.errors %}<div class="msg error" style="margin-top:14px">Incorrect username or password.</div>{% endif %}
+    <div class="field"><label for="id_username">Username</label><input class="input" id="id_username" name="username" autocomplete="username" autofocus required></div>
+    <div class="field"><label for="id_password">Password</label><input class="input" id="id_password" name="password" type="password" autocomplete="current-password" required></div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="btn primary" style="width:100%;justify-content:center;margin-top:20px" type="submit">Sign in</button>
+  </form>
+</div>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Import {{ module.plural }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="{% murl 'list' module.key %}">{{ module.plural }}</a></div>
+    <h1>Import {{ module.plural|lower }}</h1>
+    <div class="muted">Upload a CSV with a header row. Works with Suite DJexports.</div>
+  </div>
+</div>
+
+{% if result %}
+<div class="card" style="margin-bottom:16px"><div class="card-body">
+  <p><strong>{{ result.created }}</strong> record{{ result.created|pluralize }} imported.</p>
+  {% if result.errors %}<p style="color:var(--red)"><strong>{{ result.errors|length }} problem{{ result.errors|length|pluralize }}:</strong></p>
+  <ul>{% for e in result.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+</div></div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="card">
+  {% csrf_token %}
+  <div class="card-body">
+    <div class="field"><label for="file">CSV file</label><input class="input" id="file" type="file" name="file" accept=".csv,text/csv" required></div>
+    <p class="muted">Recognised columns (by field name or label): {{ fields|join:", " }}.<br>
+    Related records (account, campaign…) are matched by name; “assigned to” by username. Each row is validated like the normal form.</p>
+  </div>
+  <div class="form-actions"><button class="btn primary" type="submit">{% icon 'upload' 16 %} Import</button><a class="btn" href="{% murl 'list' module.key %}">Cancel</a></div>
+</form>
+{% endblock %}

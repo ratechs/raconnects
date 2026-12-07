@@ -1,0 +1,25 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Convert {{ obj }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="{% murl 'list' 'leads' %}">Leads</a> / <a href="{% murl 'detail' 'leads' obj.pk %}">{{ obj }}</a></div>
+    <h1>Convert lead</h1>
+    <div class="muted">Creates a contact{% if obj.company %}, optionally an account{% endif %}, and optionally an opportunity.</div>
+  </div>
+</div>
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="card-body stack">
+    <label class="chip" style="width:fit-content"><input type="checkbox" checked disabled> Create contact “{{ obj }}”</label>
+    {% if obj.company %}<label class="chip" style="width:fit-content"><input type="checkbox" name="create_account" value="1" checked> Create / link account “{{ obj.company }}”</label>{% endif %}
+    <label class="chip" style="width:fit-content"><input type="checkbox" name="create_opportunity" value="1" checked> Create an opportunity</label>
+    <div class="form-grid">
+      <div class="field"><label for="opp_name">Opportunity name</label><input class="input" id="opp_name" name="opp_name" value="{{ obj.company|default:obj.full_name }} – Opportunity"></div>
+      <div class="field"><label for="amount">Amount</label><input class="input" id="amount" name="amount" type="number" step="0.01" min="0" value="0"></div>
+    </div>
+  </div>
+  <div class="form-actions"><button class="btn primary" type="submit">{% icon 'arrow' 16 %} Convert</button><a class="btn" href="{% murl 'detail' 'leads' obj.pk %}">Cancel</a></div>
+</form>
+{% endblock %}

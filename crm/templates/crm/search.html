@@ -1,0 +1,22 @@
+{% extends "crm/base.html" %}
+{% load crm_tags %}
+{% block title %}Search{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Search</h1>
+  <div class="muted">{% if q %}{{ total }} result{{ total|pluralize }} for “{{ q }}”{% else %}Type something in the search bar.{% endif %}</div></div>
+</div>
+{% for group in results %}
+<section class="card" style="margin-bottom:16px">
+  <div class="card-head"><h2>{{ group.module.plural }}</h2><a href="{% murl 'list' group.module.key %}?q={{ q|urlencode }}">See all →</a></div>
+  <ul class="timeline">
+    {% for hit in group.hits %}
+    <li><span class="tl-icon">{% icon group.module.icon 16 %}</span>
+      <div><a href="{% murl 'detail' group.module.key hit.pk %}"><strong>{{ hit }}</strong></a></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+  {% if q %}<div class="card empty">Nothing matched “{{ q }}”.</div>{% endif %}
+{% endfor %}
+{% endblock %}
