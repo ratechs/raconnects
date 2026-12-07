@@ -1,6 +1,7 @@
 import calendar as pycal
 import csv
 import os
+import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -10,6 +11,7 @@ from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
@@ -17,10 +19,12 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-
+from .permissions import get_module_queryset
+from django.template.loader import render_to_string
+from .notification_service import send_push_notification
 from . import csvio
 from .forms import QuoteLineFormSet, form_class
-from .models import (Account, Activity, Call, Case, Contact, Lead, Meeting, Opportunity, STAGE_PROBABILITY, Task)
+from .models import (Account, Activity, Call, Case, Contact, Lead, Meeting, Opportunity, STAGE_PROBABILITY, Task, NotificationDevice)
 from .permissions import can_create, can_delete, can_edit, role_of
 from .registry import ACTIVITY_MODULES, MODULES, by_model
 import pdb
@@ -64,7 +68,7 @@ def prefetch_fks(objs, model, names):
 
 
 def filtered_queryset(request, mod):
-    qs = mod.model.objects.all()
+    qs = get_module_queryset(request, mod)
     q = request.GET.get("q", "").strip()
     if q and mod.search:
         cond = Q()
@@ -208,24 +212,47 @@ def dashboard(request):
 @login_required
 def module_list(request, module):
     mod = MODULES[module]
+
     qs = filtered_queryset(request, mod)
     page = Paginator(qs, PAGE_SIZE).get_page(request.GET.get("page"))
+
     objs = list(page.object_list)
     prefetch_fks(objs, mod.model, mod.columns)
+
     params = request.GET.copy()
     params.pop("page", None)
+
     filters = []
     for name in mod.filters:
         fld = mod.model._meta.get_field(name)
-        filters.append({"name": name, "label": label_for(mod.model, name), "choices": fld.choices,
-                        "current": request.GET.get(name, "")})
-    return render(request, "crm/list.html", {
-        "module": mod, "page": page, "objs": objs, "total": page.paginator.count,
-        "headers": build_headers(request, mod), "columns": mod.columns, "filters": filters,
-        "q": request.GET.get("q", ""), "mine": request.GET.get("mine") == "1",
-        "querystring": params.urlencode(), "can_create": can_create(request.user),
-    })
+        filters.append({
+            "name": name,
+            "label": label_for(mod.model, name),
+            "choices": fld.choices,
+            "current": request.GET.get(name, ""),
+        })
 
+    context = {
+        "module": mod,
+        "page": page,
+        "objs": objs,
+        "total": page.paginator.count,
+        "headers": build_headers(request, mod),
+        "columns": mod.columns,
+        "filters": filters,
+        "q": request.GET.get("q", ""),
+        "mine": request.GET.get("mine") == "1",
+        "querystring": params.urlencode(),
+        "can_create": can_create(request.user),
+
+        # Bulk assignment
+        "can_bulk_assign": role_of(request.user) in ("admin", "manager"),
+        "assignable_users": User.objects.filter(
+            is_active=True
+        ).order_by("username"),
+    }
+
+    return render(request, "crm/list.html", context)
 
 @login_required
 def detail(request, module, pk):
@@ -519,3 +546,124 @@ def profile(request):
         messages.success(request, "Password updated.")
         return redirect("profile")
     return render(request, "crm/profile.html", {"form": form, "role": role_of(request.user)})
+
+
+
+@login_required
+@require_POST
+def bulk_assign(request, module):
+
+    if role_of(request.user) not in ("admin", "manager"):
+        messages.error(
+            request,
+            "You don't have permission to assign records."
+        )
+        return redirect("list", module=module)
+
+    mod = MODULES.get(module)
+
+    if not mod:
+        messages.error(request, "Invalid module.")
+        return redirect("dashboard")
+
+    if module != "leads":
+        messages.error(
+            request,
+            "Bulk assignment is not enabled for this module."
+        )
+        return redirect("list", module=module)
+
+    selected_ids = request.POST.getlist("selected_ids")
+    assigned_to_id = request.POST.get("assigned_to")
+
+    if not selected_ids:
+        messages.error(request, "Please select at least one lead.")
+        return redirect("list", module=module)
+
+    if not assigned_to_id:
+        messages.error(request, "Please select an employee.")
+        return redirect("list", module=module)
+
+    employee = User.objects.filter(
+        pk=assigned_to_id,
+        is_active=True
+    ).first()
+
+    if not employee:
+        messages.error(request, "Selected employee is invalid.")
+        return redirect("list", module=module)
+
+    updated = mod.model.objects.filter(
+        pk__in=selected_ids
+    ).update(assigned_to=employee)
+
+    if updated:
+        send_push_notification(
+            user=employee,
+            title="New Leads Assigned",
+            body=f"You have been assigned {updated} lead(s).",
+            data={
+                "url": "/leads/"
+            }
+        )
+
+    messages.success(
+        request,
+        f"{updated} lead(s) assigned to "
+        f"{employee.get_full_name() or employee.username}."
+    )
+
+    return redirect("list", module=module)
+
+
+@login_required
+@require_POST
+def register_notification_device(request):
+    try:
+        data = json.loads(request.body)
+
+        token = data.get("token")
+        device_name = data.get("device_name", "Browser")
+
+        if not token:
+            return JsonResponse(
+                {"success": False, "error": "FCM token is required"},
+                status=400
+            )
+
+        device, created = NotificationDevice.objects.update_or_create(
+            token=token,
+            defaults={
+                "user": request.user,
+                "device_name": device_name,
+                "is_active": True,
+            }
+        )
+
+        return JsonResponse({
+            "success": True,
+            "message": "Device registered successfully",
+            "created": created,
+        })
+
+    except (json.JSONDecodeError, TypeError):
+        return JsonResponse(
+            {"success": False, "error": "Invalid request data"},
+            status=400
+        )
+
+
+def firebase_messaging_sw(request):
+    javascript = render_to_string(
+        "crm/firebase-messaging-sw.js"
+    )
+
+    response = HttpResponse(
+        javascript,
+        content_type="application/javascript"
+    )
+
+    response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-cache"
+
+    return response

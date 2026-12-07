@@ -3,3 +3,4 @@ django-mongodb-backend>=5.2,<5.3
 pymongo>=4.7
 gunicorn>=22.0
 whitenoise>=6.7
+firebase-admin

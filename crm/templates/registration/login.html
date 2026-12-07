@@ -18,7 +18,7 @@
 <div class="auth">
   <form class="card auth-card" method="post" novalidate>
     {% csrf_token %}
-    <span class="brand" style="padding:0"><span class="logo">{% icon 'accounts' 16 %}</span> Suite<span style="color:var(--accent)">DJ</span></span>
+    <span class="brand" style="padding:0"><img src="{% get_logo %}" alt="Company Logo" class="login-logo"></span>
     <h1>Sign in</h1>
     <div class="muted">Welcome back — enter your details to continue.</div>
     {% if form.errors %}<div class="msg error" style="margin-top:14px">Incorrect username or password.</div>{% endif %}

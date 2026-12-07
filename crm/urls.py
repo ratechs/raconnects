@@ -23,6 +23,7 @@ urlpatterns = [
     path("profile/", views.profile, name="profile"),
     path("leads/<str:pk>/convert/", views.lead_convert, name="lead_convert"),
     path("documents/<str:pk>/download/", views.document_download, name="document_download"),
+    path("<module:module>/bulk-assign/", views.bulk_assign, name="bulk_assign"),
     path("<module:module>/", views.module_list, name="list"),
     path("<module:module>/new/", views.record_form, name="create"),
     path("<module:module>/export/", views.export_csv, name="export"),
@@ -32,4 +33,6 @@ urlpatterns = [
     path("<module:module>/<str:pk>/edit/", views.record_form, name="edit"),
     path("<module:module>/<str:pk>/delete/", views.delete_view, name="delete"),
     path("<module:module>/<str:pk>/move/", views.kanban_move, name="move"),
+    path("notifications/register-device/", views.register_notification_device, name="register_notification_device"),
+    path("firebase-messaging-sw.js", views.firebase_messaging_sw,  name="firebase_messaging_sw"),
 ]

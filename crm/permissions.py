@@ -47,3 +47,18 @@ def can_delete(user, obj):
     if role == "readonly":
         return False
     return getattr(obj, "created_by_id", None) == user.pk
+
+
+def get_module_queryset(request, module):
+    queryset = module.model.objects.all()
+
+    if module.key == "leads":
+        role = role_of(request.user)
+
+        # Admin and Manager can see every lead
+        if role not in ("admin", "manager"):
+            queryset = queryset.filter(
+                assigned_to=request.user
+            )
+
+    return queryset

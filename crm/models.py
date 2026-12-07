@@ -57,7 +57,7 @@ class Record(models.Model):
     created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="+", editable=False)
     assigned_to = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
-                                    related_name="+", verbose_name="assigned to")
+                                    related_name="+", verbose_name="assigned to", default="Unassigned")
     description = models.TextField(blank=True)
 
     class Meta:
@@ -312,3 +312,26 @@ class Profile(models.Model):
 
     def __str__(self):
         return f"{self.user} ({self.get_role_display()})"
+
+
+class NotificationDevice(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notification_devices"
+    )
+
+    token = models.TextField(unique=True)
+
+    device_name = models.CharField(
+        max_length=100,
+        blank=True
+    )
+
+    is_active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.device_name or 'Browser'}"

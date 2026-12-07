@@ -1,64 +1,205 @@
+
 {% extends "crm/base.html" %}
 {% load crm_tags %}
+
 {% block title %}{{ module.plural }}{% endblock %}
+
 {% block content %}
 <div class="page-head">
   <div>
     <h1>{{ module.plural }}</h1>
     <div class="muted">{{ total }} record{{ total|pluralize }}</div>
   </div>
+
   <div class="actions">
-    {% if module.kanban %}<a class="btn" href="{% murl 'kanban' module.key %}">{% icon 'board' 16 %} Board</a>{% endif %}
-    {% if module.importable and can_create %}<a class="btn" href="{% murl 'import' module.key %}">{% icon 'upload' 16 %} Import</a>{% endif %}
-    <a class="btn" href="{% murl 'export' module.key %}?{{ querystring }}">{% icon 'download' 16 %} Export</a>
-    {% if can_create %}<a class="btn primary" href="{% murl 'create' module.key %}">{% icon 'plus' 16 %} New {{ module.label|lower }}</a>{% endif %}
+    {% if module.kanban %}
+      <a class="btn" href="{% murl 'kanban' module.key %}">Board</a>
+    {% endif %}
+    {% if module.importable and can_create %}
+      <a class="btn" href="{% murl 'import' module.key %}">Import</a>
+    {% endif %}
+    <a class="btn" href="{% murl 'export' module.key %}?{{ querystring }}">Export</a>
+    {% if can_create %}
+      <a class="btn primary" href="{% murl 'create' module.key %}">
+        New {{ module.label|lower }}
+      </a>
+    {% endif %}
   </div>
 </div>
 
 <form class="filters card" method="get">
-  <input class="input q" type="search" name="q" value="{{ q }}" placeholder="Search {{ module.plural|lower }}…" aria-label="Search">
+  <input class="input q" type="search" name="q"
+         value="{{ q }}" placeholder="Search {{ module.plural|lower }}…">
+
   {% for f in filters %}
-    <select class="input" name="{{ f.name }}" aria-label="{{ f.label }}" onchange="this.form.submit()">
+    <select class="input" name="{{ f.name }}" onchange="this.form.submit()">
       <option value="">All {{ f.label|lower }}</option>
-      {% for value, label in f.choices %}<option value="{{ value }}" {% if f.current == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      {% for value, label in f.choices %}
+        <option value="{{ value }}" {% if f.current == value %}selected{% endif %}>
+          {{ label }}
+        </option>
+      {% endfor %}
     </select>
   {% endfor %}
-  <label class="chip"><input type="checkbox" name="mine" value="1" {% if mine %}checked{% endif %} onchange="this.form.submit()"> Mine</label>
+
+  <label class="chip">
+    <input type="checkbox" name="mine" value="1"
+           {% if mine %}checked{% endif %}
+           onchange="this.form.submit()">
+    Mine
+  </label>
+
   <button class="btn" type="submit">Apply</button>
-  {% if q or mine or request.GET.sort %}<a class="btn ghost" href="{% murl 'list' module.key %}">Reset</a>{% endif %}
+
+  {% if q or mine or request.GET.sort %}
+    <a class="btn ghost" href="{% murl 'list' module.key %}">Reset</a>
+  {% endif %}
 </form>
 
 <div class="card">
+
   {% if objs %}
+
+  {% if can_bulk_assign %}
+  <form method="post" action="{% murl 'bulk_assign' module.key %}"
+        id="bulk-assign-form">
+    {% csrf_token %}
+
+    <div class="actions" style="padding:16px; align-items:center;">
+      <strong id="selected-count">0 selected</strong>
+
+      <select class="input" name="assigned_to" style="width: 20%;">
+        <option value="">Select employee</option>
+        {% for user in assignable_users %}
+          <option value="{{ user.pk }}">
+            {{ user.get_full_name|default:user.username }}
+          </option>
+        {% endfor %}
+      </select>
+
+      <button class="btn primary" type="submit"
+              onclick="return confirm('Assign selected records to this employee?')">
+        Assign Selected
+      </button>
+    </div>
+  {% endif %}
+
   <div class="table-wrap">
     <table>
-      <thead><tr>
-        {% for h in headers %}
-          <th>{% if h.sortable %}<a href="{{ h.url }}">{{ h.label }}{% if h.active %} {% if h.dir == 'asc' %}↑{% else %}↓{% endif %}{% endif %}</a>{% else %}{{ h.label }}{% endif %}</th>
-        {% endfor %}
-      </tr></thead>
+      <thead>
+        <tr>
+          {% if can_bulk_assign %}
+            <th>
+              <input type="checkbox" id="select-all"
+                     aria-label="Select all records on this page">
+            </th>
+          {% endif %}
+
+          {% for h in headers %}
+            <th>
+              {% if h.sortable %}
+                <a href="{{ h.url }}">
+                  {{ h.label }}
+                  {% if h.active %}
+                    {% if h.dir == 'asc' %}↑{% else %}↓{% endif %}
+                  {% endif %}
+                </a>
+              {% else %}
+                {{ h.label }}
+              {% endif %}
+            </th>
+          {% endfor %}
+        </tr>
+      </thead>
+
       <tbody>
         {% for obj in objs %}
-        <tr>
-          <td><strong><a href="{% murl 'detail' module.key obj.pk %}">{{ obj }}</a></strong></td>
-          {% for c in columns %}<td>{% fval obj c %}</td>{% endfor %}
-        </tr>
+          <tr>
+            {% if can_bulk_assign %}
+              <td>
+                <input type="checkbox"
+                       name="selected_ids"
+                       value="{{ obj.pk }}"
+                       class="record-checkbox">
+              </td>
+            {% endif %}
+
+            <td>
+              <strong>
+                <a href="{% murl 'detail' module.key obj.pk %}">
+                  {{ obj }}
+                </a>
+              </strong>
+            </td>
+
+            {% for c in columns %}
+              <td>{% fval obj c %}</td>
+            {% endfor %}
+          </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+
+  {% if can_bulk_assign %}
+  </form>
+  {% endif %}
+
   <div class="pager">
     <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+
     <span class="actions">
-      {% if page.has_previous %}<a class="btn small" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.previous_page_number }}">{% icon 'chevron-left' 14 %} Previous</a>{% endif %}
-      {% if page.has_next %}<a class="btn small" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.next_page_number }}">Next {% icon 'chevron-right' 14 %}</a>{% endif %}
+      {% if page.has_previous %}
+        <a class="btn small"
+           href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.previous_page_number }}">
+          Previous
+        </a>
+      {% endif %}
+
+      {% if page.has_next %}
+        <a class="btn small"
+           href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.next_page_number }}">
+          Next
+        </a>
+      {% endif %}
     </span>
   </div>
+
   {% else %}
-  <div class="empty">
-    <p><strong>No {{ module.plural|lower }} found.</strong></p>
-    {% if can_create %}<a class="btn primary" href="{% murl 'create' module.key %}">{% icon 'plus' 16 %} Create the first {{ module.label|lower }}</a>{% endif %}
-  </div>
+    <div class="empty">
+      <p><strong>No {{ module.plural|lower }} found.</strong></p>
+    </div>
   {% endif %}
+
 </div>
+
+{% if can_bulk_assign %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const selectAll = document.getElementById("select-all");
+    const checkboxes = document.querySelectorAll(".record-checkbox");
+    const count = document.getElementById("selected-count");
+
+    function updateCount() {
+        const selected = document.querySelectorAll(
+            ".record-checkbox:checked"
+        ).length;
+
+        count.textContent = selected + " selected";
+    }
+
+    selectAll.addEventListener("change", function () {
+        checkboxes.forEach(function (checkbox) {
+            checkbox.checked = selectAll.checked;
+        });
+        updateCount();
+    });
+
+    checkboxes.forEach(function (checkbox) {
+        checkbox.addEventListener("change", updateCount);
+    });
+});
+</script>
+{% endif %}
+
 {% endblock %}
