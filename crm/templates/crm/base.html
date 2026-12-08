@@ -1,29 +1,30 @@
-
 {% load static crm_tags %}
 <!doctype html>
 <html lang="en" data-theme="light">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="csrf" content="{{ csrf_token }}">
+  <meta name="csrf-token" content="{{ csrf_token }}">
 
   <title>{% block title %}Dashboard{% endblock %} · CRM</title>
 
   <script>
     (function () {
-      var t = null;
-      try {
-        t = localStorage.getItem("crm-theme");
-      } catch (e) {}
+      var theme = null;
 
-      if (!t && window.matchMedia &&
-          matchMedia("(prefers-color-scheme: dark)").matches) {
-        t = "dark";
+      try {
+        theme = localStorage.getItem("crm-theme");
+      } catch (e) { }
+
+      if (!theme && window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        theme = "dark";
       }
 
       document.documentElement.setAttribute(
         "data-theme",
-        t || "light"
+        theme || "light"
       );
     })();
   </script>
@@ -32,300 +33,411 @@
 </head>
 
 <body>
-<div class="app">
+  <div class="app">
 
-  <aside class="sidebar" id="sidebar">
-    <a class="brand" href="{% url 'dashboard' %}">
-      <img src="{% get_logo %}" alt="Company Logo" class="company-logo">
-    </a>
-
-    <nav class="nav">
-      <a href="{% url 'dashboard' %}"
-         class="{% if current_view == 'dashboard' %}active{% endif %}">
-        {% icon 'dashboard' %} Dashboard
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="{% url 'dashboard' %}">
+        <img src="{% get_logo %}" alt="Company Logo" class="company-logo">
       </a>
 
-      <a href="{% url 'calendar' %}"
-         class="{% if current_view == 'calendar' %}active{% endif %}">
-        {% icon 'calendar' %} Calendar
-      </a>
+      <nav class="nav">
+        <a href="{% url 'dashboard' %}" class="{% if current_view == 'dashboard' %}active{% endif %}">
+          {% icon 'dashboard' %} Dashboard
+        </a>
 
-      {% for title, mods in nav %}
+        <a href="{% url 'calendar' %}" class="{% if current_view == 'calendar' %}active{% endif %}">
+          {% icon 'calendar' %} Calendar
+        </a>
+
+        {% for title, mods in nav %}
         <div class="nav-title">{{ title }}</div>
 
         {% for mod in mods %}
-          <a href="{% murl 'list' mod.key %}"
-             class="{% if current_module == mod.key %}active{% endif %}">
-            {% icon mod.icon %} {{ mod.plural }}
-          </a>
+        <a href="{% murl 'list' mod.key %}" class="{% if current_module == mod.key %}active{% endif %}">
+          {% icon mod.icon %} {{ mod.plural }}
+        </a>
         {% endfor %}
-      {% endfor %}
-    </nav>
-  </aside>
+        {% endfor %}
+      </nav>
+    </aside>
 
-  <div class="main">
+    <div class="main">
 
-    <header class="topbar">
+      <header class="topbar">
 
-      <button class="btn icon-btn burger"
-              type="button"
-              data-nav-toggle
-              aria-label="Toggle navigation">
-        {% icon 'menu' %}
-      </button>
+        <button class="btn icon-btn burger" type="button" data-nav-toggle aria-label="Toggle navigation">
+          {% icon 'menu' %}
+        </button>
 
-      <form class="search"
-            action="{% url 'search' %}"
-            method="get"
-            role="search">
+        <form class="search" action="{% url 'search' %}" method="get" role="search">
 
-        {% icon 'search' 16 %}
+          {% icon 'search' 16 %}
 
-        <label class="sr" for="global-q">Search</label>
+          <label class="sr" for="global-q">Search</label>
 
-        <input id="global-q"
-               name="q"
-               type="search"
-               placeholder="Search accounts, contacts, leads…"
-               value="{{ request.GET.q|default:'' }}">
-      </form>
+          <input id="global-q" name="q" type="search" placeholder="Search accounts, contacts, leads…"
+            value="{{ request.GET.q|default:'' }}">
+        </form>
 
-      <span class="grow"></span>
+        <span class="grow"></span>
 
-      {% if user_can_create %}
-      <details class="menu">
-        <summary class="btn primary">
-          {% icon 'plus' 16 %}
-          <span class="hide-sm">New</span>
-        </summary>
+        {% if user_can_create %}
+        <details class="menu">
+          <summary class="btn primary">
+            {% icon 'plus' 16 %}
+            <span class="hide-sm">New</span>
+          </summary>
 
-        <div class="menu-pop">
-          {% for title, mods in nav %}
+          <div class="menu-pop">
+            {% for title, mods in nav %}
             {% for mod in mods %}
-              <a href="{% murl 'create' mod.key %}">
-                {% icon mod.icon 16 %} {{ mod.label }}
-              </a>
+            <a href="{% murl 'create' mod.key %}">
+              {% icon mod.icon 16 %} {{ mod.label }}
+            </a>
             {% endfor %}
-          {% endfor %}
-        </div>
-      </details>
-      {% endif %}
-
-      {% if user.is_authenticated %}
-      <button class="btn"
-              type="button"
-              id="enable-push">
-        Enable Notifications
-      </button>
-      {% endif %}
-
-      <button class="btn icon-btn"
-              type="button"
-              data-theme-toggle
-              aria-label="Toggle dark mode">
-        {% icon 'moon' %}
-      </button>
-
-      <details class="menu">
-        <summary class="avatar" aria-label="Account menu">
-          {{ user|initials }}
-        </summary>
-
-        <div class="menu-pop">
-          <div style="padding:8px 10px">
-            <strong>{{ user|display_name }}</strong>
-            <div class="muted">{{ role|title }}</div>
+            {% endfor %}
           </div>
+        </details>
+        {% endif %}
 
-          <a href="{% url 'profile' %}">
-            {% icon 'user' 16 %} Profile &amp; password
-          </a>
+        {% if user.is_authenticated %}
+        <button type="button" id="enable-push" class="push-bell" aria-label="Toggle push notifications"
+          aria-pressed="false" title="Notifications Off">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+            <path d="M10 21h4" />
+          </svg>
+          <span class="bell-dot"></span>
+        </button>
+        {% endif %}
 
-          {% if user.is_staff %}
+        <button class="btn icon-btn" type="button" data-theme-toggle aria-label="Toggle dark mode">
+          {% icon 'moon' %}
+        </button>
+
+        <details class="menu">
+          <summary class="avatar" aria-label="Account menu">
+            {{ user|initials }}
+          </summary>
+
+          <div class="menu-pop">
+            <div style="padding:8px 10px">
+              <strong>{{ user|display_name }}</strong>
+              <div class="muted">{{ role|title }}</div>
+            </div>
+
+            <a href="{% url 'profile' %}">
+              {% icon 'user' 16 %} Profile &amp; password
+            </a>
+
+            {% if user.is_staff %}
             <a href="{% url 'admin:index' %}">
               {% icon 'dashboard' 16 %} Admin &amp; users
             </a>
-          {% endif %}
+            {% endif %}
 
-          <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button type="submit">
-              {% icon 'arrow' 16 %} Sign out
-            </button>
-          </form>
-        </div>
-      </details>
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button type="submit">
+                {% icon 'arrow' 16 %} Sign out
+              </button>
+            </form>
+          </div>
+        </details>
 
-    </header>
+      </header>
 
-    <main class="content">
+      <main class="content">
 
-      {% if messages %}
+        {% if messages %}
         <div class="msgs" role="status">
           {% for message in messages %}
-            <div class="msg {{ message.tags }}">
-              {{ message }}
-            </div>
+          <div class="msg {{ message.tags }}">
+            {{ message }}
+          </div>
           {% endfor %}
         </div>
-      {% endif %}
+        {% endif %}
 
-      {% block content %}{% endblock %}
+        {% block content %}{% endblock %}
 
-    </main>
+      </main>
+    </div>
   </div>
-</div>
 
-<script src="{% static 'crm/app.js' %}" defer></script>
+  <script src="{% static 'crm/app.js' %}" defer></script>
 
-<script type="module">
+  {% if user.is_authenticated %}
+  <script type="module">
 
-  import {
-    initializeApp
-  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { initializeApp } from
+      "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 
-  import {
-    getMessaging,
-    getToken,
-    onMessage,
-    isSupported
-  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-messaging.js";
+    import {
+      getMessaging,
+      getToken,
+      onMessage,
+      isSupported
+    } from
+      "https://www.gstatic.com/firebasejs/13.4.0/firebase-messaging.js";
 
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyByaQDic3ObZFh6d_dmlcPwi_WZKzj67ZQ",
-    authDomain: "raconnects-d0532.firebaseapp.com",
-    projectId: "raconnects-d0532",
-    storageBucket: "raconnects-d0532.firebasestorage.app",
-    messagingSenderId: "935922690148",
-    appId: "1:935922690148:web:ace119eedfdb305c571771",
-    measurementId: "G-KRJKDW4LFN"
-  };
+    // Firebase web application configuration.
+    const firebaseConfig = {
+      apiKey: "AIzaSyByaQDic3ObZFh6d_dmlcPwi_WZKzj67ZQ",
+      authDomain: "raconnects-d0532.firebaseapp.com",
+      projectId: "raconnects-d0532",
+      storageBucket: "raconnects-d0532.firebasestorage.app",
+      messagingSenderId: "935922690148",
+      appId: "1:935922690148:web:ace119eedfdb305c571771",
+      measurementId: "G-KRJKDW4LFN"
+    };
 
-  const VAPID_KEY = "BA1IzQochvIsi5gbG6ThpQa-6YUqdRNghrzSRhyVk3J6E-ntgCdqIUFH3eLpquY23YdO6cULJd8Y48Qe3HNG6XQ";
+    // Firebase Web Push public VAPID key.
+    const VAPID_KEY =
+      "BA1IzQochvIsi5gbG6ThpQa-6YUqdRNghrzSRhyVk3J6E-ntgCdqIUFH3eLpquY23YdO6cULJd8Y48Qe3HNG6XQ";
 
-  const app = initializeApp(firebaseConfig);
 
-  const button = document.getElementById("enable-push");
+    const button = document.getElementById("enable-push");
 
-  async function setupNotifications() {
+    async function setupNotifications() {
 
-    if (!button) return;
+      if (!button) return;
 
-    try {
+      const userId = "{{ user.pk|escapejs }}";
+      const storageKey = `crm_push_enabled_${userId}`;
 
-      if (!("serviceWorker" in navigator) ||
-          !("Notification" in window) ||
-          !(await isSupported())) {
+      let messaging = null;
 
-        button.disabled = true;
-        button.textContent = "Notifications Unsupported";
-        return;
+      function getSavedState() {
+        try {
+          return localStorage.getItem(storageKey) === "true";
+        } catch (error) {
+          return false;
+        }
       }
 
-      const messaging = getMessaging(app);
+      function saveState(enabled) {
+        try {
+          localStorage.setItem(storageKey, String(enabled));
+        } catch (error) {
+          console.error("Unable to save notification preference:", error);
+        }
+      }
 
-      onMessage(messaging, (payload) => {
+      function updateBell(enabled) {
+        button.classList.toggle("active", enabled);
 
-        const title =
-          payload.notification?.title || "R&A CRM";
+        button.setAttribute(
+          "aria-pressed",
+          String(enabled)
+        );
 
-        const body =
-          payload.notification?.body || "New CRM notification";
+        button.title = enabled
+          ? "Notifications On"
+          : "Notifications Off";
 
-        if (Notification.permission === "granted") {
-          new Notification(title, { body });
+        button.setAttribute(
+          "aria-label",
+          enabled
+            ? "Disable push notifications"
+            : "Enable push notifications"
+        );
+      }
+
+      async function getDeviceToken() {
+
+        const registration =
+          await navigator.serviceWorker.register(
+            "/firebase-messaging-sw.js",
+            { scope: "/" }
+          );
+
+        const token = await getToken(messaging, {
+          vapidKey: VAPID_KEY,
+          serviceWorkerRegistration: registration
+        });
+
+        if (!token) {
+          throw new Error("Firebase did not generate a device token.");
         }
 
-      });
+        return token;
+      }
 
-      button.addEventListener("click", async () => {
+      async function updateDevice(token, isActive) {
+
+        const csrfElement = document.querySelector(
+          'meta[name="csrf-token"]'
+        );
+
+        if (!csrfElement || !csrfElement.content) {
+          throw new Error("CSRF token is missing.");
+        }
+
+        const response = await fetch(
+          "{% url 'register_notification_device' %}",
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRFToken": csrfElement.content
+            },
+            body: JSON.stringify({
+              token: token,
+              device_name: navigator.userAgent.slice(0, 100),
+              is_active: isActive
+            })
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.error || "Unable to update notification device."
+          );
+        }
+
+        return result;
+      }
+
+      try {
+
+        if (
+          !("serviceWorker" in navigator) ||
+          !("Notification" in window) ||
+          !(await isSupported())
+        ) {
+          button.disabled = true;
+          button.title = "Notifications are not supported by this browser.";
+          return;
+        }
+
+        const app = initializeApp(firebaseConfig);
+        messaging = getMessaging(app);
+
+        // Receive notifications while the CRM page is open.
+        onMessage(messaging, (payload) => {
+
+          if (!getSavedState()) return;
+
+          const title =
+            payload.notification?.title || "R&A CRM";
+
+          const body =
+            payload.notification?.body ||
+            "You have a new CRM notification.";
+
+          if (Notification.permission === "granted") {
+            new Notification(title, {
+              body: body,
+              icon: "/static/images/crm_logo1.png"
+            });
+          }
+        });
+
+        // Restore the saved bell state.
+        const savedEnabled = getSavedState();
+
+        const currentlyEnabled =
+          savedEnabled &&
+          Notification.permission === "granted";
+
+        updateBell(currentlyEnabled);
+
+        // Synchronize an enabled device with Django after refresh.
+        if (currentlyEnabled) {
+          try {
+            const token = await getDeviceToken();
+            await updateDevice(token, true);
+          } catch (error) {
+            console.error(
+              "Notification device synchronization failed:",
+              error
+            );
+          }
+        } else if (savedEnabled) {
+          saveState(false);
+        }
+
+        // Bell click handler.
+        button.addEventListener("click", async () => {
+
+          button.disabled = true;
+
+          try {
+
+            const currentlyOn = getSavedState();
+
+            if (currentlyOn) {
+
+              const token = await getDeviceToken();
+
+              // Disable this device on the Django backend.
+              await updateDevice(token, false);
+
+              saveState(false);
+              updateBell(false);
+
+            } else {
+
+              if (Notification.permission === "denied") {
+                throw new Error(
+                  "Notifications are blocked. Allow them in your browser site settings."
+                );
+              }
+
+              if (Notification.permission === "default") {
+
+                const permission =
+                  await Notification.requestPermission();
+
+                if (permission !== "granted") {
+                  throw new Error(
+                    "Browser notification permission was not granted."
+                  );
+                }
+              }
+
+              const token = await getDeviceToken();
+
+              // Register or reactivate this device.
+              await updateDevice(token, true);
+
+              saveState(true);
+              updateBell(true);
+            }
+
+          } catch (error) {
+
+            console.error("Firebase notification error:", error);
+
+            alert(
+              "Unable to update notifications: " + error.message
+            );
+
+          } finally {
+            button.disabled = false;
+          }
+        });
+
+      } catch (error) {
+
+        console.error("Firebase initialization error:", error);
 
         button.disabled = true;
-
-        try {
-
-          const permission =
-            await Notification.requestPermission();
-
-          if (permission !== "granted") {
-            alert("Please allow notifications in browser settings.");
-            return;
-          }
-
-          const registration =
-            await navigator.serviceWorker.register(
-              "/firebase-messaging-sw.js",
-              { scope: "/" }
-            );
-
-          const token = await getToken(messaging, {
-            vapidKey: VAPID_KEY,
-            serviceWorkerRegistration: registration
-          });
-
-          if (!token) {
-            throw new Error("Unable to generate Firebase token.");
-          }
-
-          const csrfToken =
-            document.querySelector('meta[name="csrf"]').content;
-
-          const response = await fetch(
-            "{% url 'register_notification_device' %}",
-            {
-              method: "POST",
-              credentials: "same-origin",
-              headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": csrfToken
-              },
-              body: JSON.stringify({
-                token: token,
-                device_name: navigator.userAgent.slice(0, 100)
-              })
-            }
-          );
-
-          const result = await response.json();
-
-          if (!response.ok) {
-            throw new Error(
-              result.error || "Device registration failed."
-            );
-          }
-
-          button.textContent = "Notifications Enabled";
-
-          alert("Notifications enabled successfully!");
-
-        } catch (error) {
-
-          console.error("Firebase error:", error);
-
-          button.disabled = false;
-
-          alert(
-            "Unable to enable notifications: " + error.message
-          );
-
-        }
-
-      });
-
-    } catch (error) {
-
-      console.error("Firebase initialization error:", error);
-
-      button.disabled = true;
-      button.textContent = "Notifications Unavailable";
-
+        button.title = "Notifications unavailable";
+      }
     }
-  }
 
-  setupNotifications();
+    setupNotifications();
 
-</script>
+  </script>
+  {% endif %}
 
 </body>
+
 </html>

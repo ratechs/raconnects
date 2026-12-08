@@ -616,6 +616,7 @@ def bulk_assign(request, module):
     return redirect("list", module=module)
 
 
+
 @login_required
 @require_POST
 def register_notification_device(request):
@@ -624,12 +625,37 @@ def register_notification_device(request):
 
         token = data.get("token")
         device_name = data.get("device_name", "Browser")
+        is_active = data.get("is_active", True)
 
         if not token:
             return JsonResponse(
-                {"success": False, "error": "FCM token is required"},
+                {
+                    "success": False,
+                    "error": "FCM token is required"
+                },
                 status=400
             )
+
+        if not isinstance(is_active, bool):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Invalid notification status"
+                },
+                status=400
+            )
+
+        if not is_active:
+            updated = NotificationDevice.objects.filter(
+                token=token,
+                user=request.user
+            ).update(is_active=False)
+
+            return JsonResponse({
+                "success": True,
+                "message": "Notifications disabled",
+                "updated": updated
+            })
 
         device, created = NotificationDevice.objects.update_or_create(
             token=token,
@@ -648,10 +674,12 @@ def register_notification_device(request):
 
     except (json.JSONDecodeError, TypeError):
         return JsonResponse(
-            {"success": False, "error": "Invalid request data"},
+            {
+                "success": False,
+                "error": "Invalid request data"
+            },
             status=400
         )
-
 
 def firebase_messaging_sw(request):
     javascript = render_to_string(

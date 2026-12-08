@@ -1134,3 +1134,86 @@ input.check {
     display: block;
   }
 }
+
+
+
+/* =========================================
+   Firebase Push Notification Bell
+========================================= */
+
+.push-bell {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    border: 1px solid var(--border, #e5e7eb);
+    border-radius: 50%;
+
+    background: transparent;
+    color: #64748b;
+
+    cursor: pointer;
+    flex-shrink: 0;
+
+    transition:
+        background .2s ease,
+        color .2s ease,
+        border-color .2s ease,
+        transform .2s ease;
+}
+
+.push-bell:hover {
+    background: #f1f5f9;
+    color: #0d9488;
+    transform: translateY(-1px);
+}
+
+.push-bell.active {
+    background: #ecfdf5;
+    color: #16a34a;
+    border-color: #bbf7d0;
+}
+
+.push-bell .bell-dot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+
+    width: 7px;
+    height: 7px;
+
+    border-radius: 50%;
+    background: #94a3b8;
+    border: 1.5px solid white;
+}
+
+.push-bell.active .bell-dot {
+    background: #22c55e;
+}
+
+.push-bell:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.push-bell.active svg {
+    animation: crm-bell-ring .4s ease;
+}
+
+@keyframes crm-bell-ring {
+    0%, 100% {
+        transform: rotate(0);
+    }
+    25% {
+        transform: rotate(12deg);
+    }
+    75% {
+        transform: rotate(-12deg);
+    }
+}
