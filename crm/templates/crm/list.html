@@ -15,10 +15,13 @@
     {% if module.kanban %}
       <a class="btn" href="{% murl 'kanban' module.key %}">Board</a>
     {% endif %}
+
     {% if module.importable and can_create %}
       <a class="btn" href="{% murl 'import' module.key %}">Import</a>
     {% endif %}
+
     <a class="btn" href="{% murl 'export' module.key %}?{{ querystring }}">Export</a>
+
     {% if can_create %}
       <a class="btn primary" href="{% murl 'create' module.key %}">
         New {{ module.label|lower }}
@@ -61,26 +64,54 @@
   {% if objs %}
 
   {% if can_bulk_assign %}
-  <form method="post" action="{% murl 'bulk_assign' module.key %}"
+  <form method="post"
+        action="{% murl 'bulk_assign' module.key %}"
         id="bulk-assign-form">
+
     {% csrf_token %}
 
-    <div class="actions" style="padding:16px; align-items:center;">
+    <!-- Bulk action toolbar -->
+    <div class="actions bulk-toolbar"
+         style="padding:16px; align-items:center;">
+
       <strong id="selected-count">0 selected</strong>
 
-      <select class="input" name="assigned_to" style="width: 20%;">
+      <select class="input"
+              name="assigned_to"
+              id="assigned-to-select"
+              style="width:20%;">
+
         <option value="">Select employee</option>
+
         {% for user in assignable_users %}
           <option value="{{ user.pk }}">
             {{ user.get_full_name|default:user.username }}
           </option>
         {% endfor %}
+
       </select>
 
-      <button class="btn primary" type="submit"
+      <!-- Bulk Assignment -->
+      <button class="btn primary"
+              type="submit"
+              id="bulk-assign-submit"
+              disabled
               onclick="return confirm('Assign selected records to this employee?')">
+
         Assign Selected
       </button>
+
+      <!-- Bulk Modification -->
+      <button class="btn"
+              type="submit"
+              id="bulk-modify-submit"
+              formaction="{% murl 'bulk_modify' module.key %}"
+              formmethod="post"
+              disabled>
+
+        Bulk Modify
+      </button>
+
     </div>
   {% endif %}
 
@@ -88,9 +119,11 @@
     <table>
       <thead>
         <tr>
+
           {% if can_bulk_assign %}
             <th>
-              <input type="checkbox" id="select-all"
+              <input type="checkbox"
+                     id="select-all"
                      aria-label="Select all records on this page">
             </th>
           {% endif %}
@@ -100,6 +133,7 @@
               {% if h.sortable %}
                 <a href="{{ h.url }}">
                   {{ h.label }}
+
                   {% if h.active %}
                     {% if h.dir == 'asc' %}↑{% else %}↓{% endif %}
                   {% endif %}
@@ -109,12 +143,14 @@
               {% endif %}
             </th>
           {% endfor %}
+
         </tr>
       </thead>
 
       <tbody>
         {% for obj in objs %}
           <tr>
+
             {% if can_bulk_assign %}
               <td>
                 <input type="checkbox"
@@ -135,6 +171,7 @@
             {% for c in columns %}
               <td>{% fval obj c %}</td>
             {% endfor %}
+
           </tr>
         {% endfor %}
       </tbody>
@@ -149,6 +186,7 @@
     <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
 
     <span class="actions">
+
       {% if page.has_previous %}
         <a class="btn small"
            href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.previous_page_number }}">
@@ -162,6 +200,7 @@
           Next
         </a>
       {% endif %}
+
     </span>
   </div>
 
@@ -176,28 +215,75 @@
 {% if can_bulk_assign %}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
+
     const selectAll = document.getElementById("select-all");
-    const checkboxes = document.querySelectorAll(".record-checkbox");
+
+    const checkboxes = document.querySelectorAll(
+        ".record-checkbox"
+    );
+
     const count = document.getElementById("selected-count");
 
+    const assignButton = document.getElementById(
+        "bulk-assign-submit"
+    );
+
+    const modifyButton = document.getElementById(
+        "bulk-modify-submit"
+    );
+
+    const employeeSelect = document.getElementById(
+        "assigned-to-select"
+    );
+
     function updateCount() {
+
         const selected = document.querySelectorAll(
             ".record-checkbox:checked"
         ).length;
 
         count.textContent = selected + " selected";
+
+        // Bulk Modify requires at least one selected record.
+        modifyButton.disabled = selected === 0;
+
+        // Assignment requires records and an employee.
+        assignButton.disabled = (
+            selected === 0 ||
+            !employeeSelect.value
+        );
+
+        // Update select-all state.
+        selectAll.checked = (
+            checkboxes.length > 0 &&
+            selected === checkboxes.length
+        );
+
+        selectAll.indeterminate = (
+            selected > 0 &&
+            selected < checkboxes.length
+        );
     }
 
     selectAll.addEventListener("change", function () {
+
         checkboxes.forEach(function (checkbox) {
             checkbox.checked = selectAll.checked;
         });
+
         updateCount();
     });
 
     checkboxes.forEach(function (checkbox) {
+
         checkbox.addEventListener("change", updateCount);
+
     });
+
+    employeeSelect.addEventListener("change", updateCount);
+
+    updateCount();
+
 });
 </script>
 {% endif %}

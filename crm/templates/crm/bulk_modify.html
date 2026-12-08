@@ -1,0 +1,137 @@
+
+{% extends "crm/base.html" %}
+{% load static %}
+{% load crm_tags %}
+
+{% block title %}Bulk modify {{ module.plural }}{% endblock %}
+
+{% block content %}
+
+<link rel="stylesheet" href="{% static 'crm/css/bulk_modify.css' %}">
+
+<div class="bulk-modify-page">
+
+    <!-- Page Header -->
+    <div class="page-head">
+        <div>
+            <h1>Bulk modify {{ module.plural }}</h1>
+            <p class="muted">
+                Update selected fields across
+                {{ selected_count }}
+                record{{ selected_count|pluralize }}.
+            </p>
+        </div>
+
+        <a class="btn" href="{% url 'list' module.key %}">
+            Cancel
+        </a>
+    </div>
+
+    <!-- Bulk Modify Form -->
+    <form method="post"
+          class="card bulk-modify-form"
+          novalidate>
+
+        {% csrf_token %}
+
+        <!-- Preserve Selected Record IDs -->
+        {% for record_id in selected_ids %}
+            <input type="hidden"
+                   name="selected_ids"
+                   value="{{ record_id }}">
+        {% endfor %}
+
+        <input type="hidden"
+               name="apply_changes"
+               value="1">
+
+        <!-- Instructions -->
+        <div class="bulk-modify-instructions">
+            <div>
+                <strong>Choose the fields you want to update</strong>
+                <p>
+                    Tick the checkbox beside a field to apply changes
+                    to all selected records. Unticked fields will remain
+                    unchanged.
+                </p>
+            </div>
+        </div>
+
+        <!-- Selected Records Summary -->
+        <div class="bulk-modify-summary">
+            <span>Selected records</span>
+            <strong>
+                {{ selected_count }} record{{ selected_count|pluralize }}
+            </strong>
+        </div>
+
+        <!-- Form Validation -->
+        {% if form.non_field_errors %}
+            <div class="alert alert-error">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <!-- Dynamic Fields -->
+        <div class="form-grid bulk-modify-grid">
+
+            {% for field in form %}
+
+                <div class="form-field bulk-modify-field">
+
+                    <!-- Apply Field Checkbox -->
+                    <label class="field-label"
+                           for="{{ field.id_for_label }}">
+
+                        <input type="checkbox"
+                               name="apply_fields"
+                               value="{{ field.name }}"
+                               {% if field.name in selected_fields %}checked{% endif %}>
+
+                        <span>{{ field.label }}</span>
+
+                    </label>
+
+                    <!-- Actual Django Form Field -->
+                    {{ field }}
+
+                    <!-- Help Text -->
+                    {% if field.help_text %}
+                        <small class="muted">
+                            {{ field.help_text }}
+                        </small>
+                    {% endif %}
+
+                    <!-- Field Errors -->
+                    {% for error in field.errors %}
+                        <small class="error">
+                            {{ error }}
+                        </small>
+                    {% endfor %}
+
+                </div>
+
+            {% endfor %}
+
+        </div>
+
+        <!-- Form Actions -->
+        <div class="actions bulk-modify-actions">
+
+            <a class="btn"
+               href="{% url 'list' module.key %}">
+                Cancel
+            </a>
+
+            <button type="submit"
+                    class="btn btn-primary">
+                Apply changes to {{ selected_count }} records
+            </button>
+
+        </div>
+
+    </form>
+
+</div>
+
+{% endblock %}

@@ -936,10 +936,13 @@ input.check {
   padding: 12px;
   box-shadow: var(--shadow);
   cursor: grab;
+  transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s;
+
 }
 
 .kcard.dragging {
   opacity: .45;
+  transform: rotate(1deg);
 }
 
 .kcard .title {
@@ -958,6 +961,26 @@ input.check {
   flex-wrap: wrap;
 }
 
+.kcard:active {
+    cursor: grabbing;
+}
+
+.kcard.saving {
+    opacity: 0.65;
+    pointer-events: none;
+}
+
+.kcard.move-success {
+    box-shadow: 0 0 0 2px #16a34a;
+}
+
+.kcol-body.drag-over {
+    background: rgba(99, 102, 241, 0.07);
+    outline: 2px dashed var(--primary, #6366f1);
+    outline-offset: -3px;
+    border-radius: 10px;
+    min-height: 100px;
+}
 /* calendar */
 .cal {
   display: grid;

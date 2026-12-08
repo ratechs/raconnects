@@ -1,36 +1,327 @@
+
 {% extends "crm/base.html" %}
 {% load crm_tags %}
+
 {% block title %}{{ module.plural }} board{% endblock %}
+
 {% block content %}
+
 <div class="page-head">
   <div>
-    <div class="crumbs"><a href="{% murl 'list' module.key %}">{{ module.plural }}</a></div>
+    <div class="crumbs">
+      <a href="{% murl 'list' module.key %}">{{ module.plural }}</a>
+    </div>
+
     <h1>{{ module.plural }} board</h1>
-    <div class="muted">Drag cards between columns to update their {{ module.kanban }}.</div>
+
+    <div class="muted">
+      Drag cards between columns to update their {{ module.kanban }}.
+    </div>
   </div>
+
   <div class="actions">
-    <a class="btn {% if mine %}primary{% endif %}" href="?{% if not mine %}mine=1{% endif %}">Mine only</a>
-    <a class="btn" href="{% murl 'list' module.key %}">{% icon 'list' 16 %} List</a>
-    {% if user_can_create %}<a class="btn primary" href="{% murl 'create' module.key %}">{% icon 'plus' 16 %} New {{ module.label|lower }}</a>{% endif %}
+    <a class="btn {% if mine %}primary{% endif %}"
+       href="?{% if not mine %}mine=1{% endif %}">
+      Mine only
+    </a>
+
+    <a class="btn" href="{% murl 'list' module.key %}">
+      {% icon 'list' 16 %} List
+    </a>
+
+    {% if user_can_create %}
+      <a class="btn primary" href="{% murl 'create' module.key %}">
+        {% icon 'plus' 16 %} New {{ module.label|lower }}
+      </a>
+    {% endif %}
   </div>
 </div>
 
-<div class="board" data-move-url="{% murl 'move' module.key '__ID__' %}">
+<div class="board"
+     data-move-url="{% murl 'move' module.key '__ID__' %}">
+
   {% for col in columns %}
-  <section class="kcol">
-    <div class="kcol-head">
-      <span>{{ col.label }}</span>
-      <small><span data-count>{{ col.count }}</span>{% if col.total %} · {{ col.total|money }}{% endif %}</small>
-    </div>
-    <div class="kcol-body" data-value="{{ col.value }}">
-      {% for item in col.items %}
-      <article class="kcard" draggable="true" data-id="{{ item.pk }}">
-        <a class="title" href="{% murl 'detail' module.key item.pk %}">{{ item }}</a>
-        <div class="meta">{% for f in module.card %}<span>{% fval item f %}</span>{% endfor %}</div>
-      </article>
-      {% endfor %}
-    </div>
-  </section>
+
+    <section class="kcol">
+
+      <div class="kcol-head">
+        <span>{{ col.label }}</span>
+
+        <small>
+          <span data-count>{{ col.count }}</span>
+          {% if col.total %}
+            · {{ col.total|money }}
+          {% endif %}
+        </small>
+      </div>
+
+      <div class="kcol-body" data-value="{{ col.value }}">
+
+        {% for item in col.items %}
+
+          <article class="kcard"
+                   draggable="true"
+                   data-id="{{ item.pk }}">
+
+            <a class="title"
+               href="{% murl 'detail' module.key item.pk %}">
+              {{ item }}
+            </a>
+
+            <div class="meta">
+              {% for f in module.card %}
+                <span>{% fval item f %}</span>
+              {% endfor %}
+            </div>
+
+          </article>
+
+        {% endfor %}
+
+      </div>
+
+    </section>
+
   {% endfor %}
+
 </div>
+
+<script>
+(function () {
+    "use strict";
+
+    const board = document.querySelector(".board");
+
+    if (!board) return;
+
+    const moveUrlTemplate = board.dataset.moveUrl;
+
+    let draggedCard = null;
+    let originalColumn = null;
+    let originalNextSibling = null;
+    let isMoving = false;
+
+    // -----------------------------------------
+    // CSRF TOKEN
+    // -----------------------------------------
+
+    function getCSRFToken() {
+        const metaToken = document.querySelector(
+            'meta[name="csrf"]'
+        )?.getAttribute("content");
+
+        if (metaToken && metaToken !== "NOTPROVIDED") {
+            return metaToken;
+        }
+
+        const cookie = document.cookie
+            .split("; ")
+            .find(row => row.startsWith("csrftoken="));
+
+        return cookie
+            ? decodeURIComponent(cookie.split("=").slice(1).join("="))
+            : null;
+    }
+
+    // -----------------------------------------
+    // COLUMN COUNTS
+    // -----------------------------------------
+
+    function changeCount(column, amount) {
+        const countElement = column?.closest(".kcol")
+            ?.querySelector("[data-count]");
+
+        if (!countElement) return;
+
+        const current = parseInt(countElement.textContent, 10) || 0;
+
+        countElement.textContent = Math.max(
+            0,
+            current + amount
+        );
+    }
+
+    // -----------------------------------------
+    // DRAG START
+    // -----------------------------------------
+
+    board.addEventListener("dragstart", function (event) {
+        const card = event.target.closest(".kcard");
+
+        if (!card || isMoving) {
+            event.preventDefault();
+            return;
+        }
+
+        draggedCard = card;
+        originalColumn = card.closest(".kcol-body");
+        originalNextSibling = card.nextElementSibling;
+
+        card.classList.add("dragging");
+
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", card.dataset.id);
+    });
+
+    // -----------------------------------------
+    // DRAG END
+    // -----------------------------------------
+
+    board.addEventListener("dragend", function () {
+        if (draggedCard) {
+            draggedCard.classList.remove("dragging");
+        }
+
+        board.querySelectorAll(".kcol-body").forEach(column => {
+            column.classList.remove("drag-over");
+        });
+
+        draggedCard = null;
+        originalColumn = null;
+        originalNextSibling = null;
+    });
+
+    // -----------------------------------------
+    // DRAG OVER
+    // -----------------------------------------
+
+    board.addEventListener("dragover", function (event) {
+        const column = event.target.closest(".kcol-body");
+
+        if (!column || !draggedCard || isMoving) return;
+
+        event.preventDefault();
+
+        event.dataTransfer.dropEffect = "move";
+
+        board.querySelectorAll(".kcol-body").forEach(item => {
+            item.classList.remove("drag-over");
+        });
+
+        column.classList.add("drag-over");
+    });
+
+    // -----------------------------------------
+    // DROP
+    // -----------------------------------------
+
+    board.addEventListener("drop", async function (event) {
+        event.preventDefault();
+
+        const targetColumn = event.target.closest(".kcol-body");
+
+        if (!targetColumn || !draggedCard || isMoving) return;
+
+        targetColumn.classList.remove("drag-over");
+
+        const card = draggedCard;
+        const sourceColumn = originalColumn;
+
+        if (!sourceColumn || sourceColumn === targetColumn) return;
+
+        const recordId = card.dataset.id;
+        const newValue = targetColumn.dataset.value;
+
+        const csrfToken = getCSRFToken();
+
+        if (!csrfToken) {
+            alert("CSRF token not found. Refresh the page and try again.");
+            return;
+        }
+
+        const moveUrl = moveUrlTemplate.replace(
+            "__ID__",
+            encodeURIComponent(recordId)
+        );
+
+        // Save original position for rollback
+        const previousNextSibling = originalNextSibling;
+
+        isMoving = true;
+        card.classList.add("saving");
+
+        // Optimistically move card
+        targetColumn.appendChild(card);
+
+        changeCount(sourceColumn, -1);
+        changeCount(targetColumn, 1);
+
+        try {
+            const response = await fetch(moveUrl, {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken,
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+
+                credentials: "same-origin",
+
+                body: JSON.stringify({
+                    value: newValue
+                })
+            });
+
+            const responseText = await response.text();
+
+            let data;
+
+            try {
+                data = JSON.parse(responseText);
+            } catch (error) {
+                console.error(
+                    "Invalid server response:",
+                    responseText
+                );
+
+                throw new Error(
+                    "Server returned HTML instead of JSON. Check Django logs and CSRF configuration."
+                );
+            }
+
+            if (!response.ok || !data.ok) {
+                throw new Error(
+                    data.error || `Request failed (${response.status})`
+                );
+            }
+
+            card.classList.add("move-success");
+
+            setTimeout(() => {
+                card.classList.remove("move-success");
+            }, 600);
+
+        } catch (error) {
+
+            console.error("Kanban move error:", error);
+
+            // Restore card to its original position
+            if (previousNextSibling &&
+                previousNextSibling.parentNode === sourceColumn) {
+
+                sourceColumn.insertBefore(
+                    card,
+                    previousNextSibling
+                );
+
+            } else {
+                sourceColumn.appendChild(card);
+            }
+
+            changeCount(sourceColumn, 1);
+            changeCount(targetColumn, -1);
+
+
+        } finally {
+
+            card.classList.remove("saving");
+            isMoving = false;
+
+        }
+    });
+
+})();
+</script>
+
 {% endblock %}

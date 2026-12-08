@@ -2,15 +2,16 @@ import calendar as pycal
 import csv
 import os
 import json
+import copy
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-
 from bson.errors import InvalidId
 from django.conf import settings
+from django import forms
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -24,10 +25,13 @@ from django.template.loader import render_to_string
 from .notification_service import send_push_notification
 from . import csvio
 from .forms import QuoteLineFormSet, form_class
-from .models import (Account, Activity, Call, Case, Contact, Lead, Meeting, Opportunity, STAGE_PROBABILITY, Task, NotificationDevice)
+from .models import (Account, Activity, Call, Case, Contact, Lead, Meeting, Opportunity, STAGE_PROBABILITY, Task, NotificationDevice, Profile, ROLES)
 from .permissions import can_create, can_delete, can_edit, role_of
 from .registry import ACTIVITY_MODULES, MODULES, by_model
+import logging
 import pdb
+
+logger = logging.getLogger(__name__)
 
 PAGE_SIZE = settings.CRM_PAGE_SIZE
 CLOSED_STAGES = ["Closed Won", "Closed Lost"]
@@ -208,6 +212,121 @@ def dashboard(request):
     })
 
 
+# ------------------------------------------------------------- CRM administration
+def _require_crm_admin(request):
+    """Raise 403 unless the authenticated user has the CRM administrator role."""
+    if not request.user.is_authenticated or role_of(request.user) != "admin":
+        raise PermissionDenied("CRM administrator access is required.")
+
+
+@login_required
+def crm_admin_dashboard(request):
+    """Small, database-backed administration dashboard; no schema changes required."""
+    _require_crm_admin(request)
+    now = timezone.now()
+    query = request.GET.get("q", "").strip()[:100]
+    users = User.objects.all().order_by("-date_joined")
+    if query:
+        users = users.filter(
+            Q(username__icontains=query)
+            | Q(email__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+        )
+    page = Paginator(users, 20).get_page(request.GET.get("page"))
+    user_rows = list(page.object_list)
+    profiles = {str(profile.user_id): profile for profile in Profile.objects.filter(user_id__in=[u.pk for u in user_rows])}
+    rows = [{
+        "user": user,
+        "role": profiles.get(str(user.pk)).get_role_display() if profiles.get(str(user.pk)) else "Sales user",
+        "role_value": profiles.get(str(user.pk)).role if profiles.get(str(user.pk)) else "user",
+    } for user in user_rows]
+    context = {
+        "total_users": User.objects.count(),
+        "active_users": User.objects.filter(is_active=True).count(),
+        "inactive_users": User.objects.filter(is_active=False).count(),
+        "new_users": User.objects.filter(date_joined__gte=now - timedelta(days=30)).count(),
+        "user_rows": rows,
+        "page_obj": page,
+        "query": query,
+        "role_options": ROLES,
+    }
+    return render(request, "crm/admin_dashboard.html", context)
+
+
+@login_required
+def crm_admin_create_user(request):
+    """Administrator-created accounts avoid exposing unrestricted public sign-up."""
+    _require_crm_admin(request)
+    form = UserCreationForm(request.POST or None)
+    for field in form.fields.values():
+        field.widget.attrs["class"] = "input"
+    if request.method == "POST" and form.is_valid():
+        new_user = form.save()
+        Profile.objects.get_or_create(user=new_user, defaults={"role": "user"})
+        logger.info("CRM user created actor_id=%s target_id=%s", request.user.pk, new_user.pk)
+        messages.success(request, "User account created successfully.")
+        return redirect("crm_admin_dashboard")
+    return render(request, "crm/admin_user_form.html", {"form": form})
+
+
+@login_required
+@require_POST
+def crm_admin_update_role(request, user_id):
+    """Only a Django superuser may grant or revoke CRM roles."""
+    _require_crm_admin(request)
+    if not request.user.is_superuser:
+        raise PermissionDenied("Only a Django superuser can change CRM roles.")
+    try:
+        target = User.objects.get(pk=user_id)
+    except (User.DoesNotExist, ValueError, TypeError):
+        raise Http404("User not found")
+    if target.pk == request.user.pk or target.is_superuser:
+        messages.error(request, "Your own role and superuser accounts are protected.")
+        return redirect("crm_admin_dashboard")
+    selected_role = request.POST.get("role", "")
+    allowed_roles = {value for value, _label in ROLES}
+    if selected_role not in allowed_roles:
+        messages.error(request, "Select a valid CRM role.")
+        return redirect("crm_admin_dashboard")
+    profile, _created = Profile.objects.get_or_create(user=target)
+    old_role = profile.role
+    profile.role = selected_role
+    profile.save(update_fields=["role"])
+    logger.warning(
+        "CRM role changed actor_id=%s target_id=%s previous_role=%s new_role=%s",
+        request.user.pk, target.pk, old_role, selected_role,
+    )
+    messages.success(request, "User role updated.")
+    return redirect("crm_admin_dashboard")
+
+
+@login_required
+@require_POST
+def crm_admin_toggle_user(request, user_id):
+    """Activate/deactivate ordinary accounts without permitting self-lockout or superuser changes."""
+    _require_crm_admin(request)
+    try:
+        target = User.objects.get(pk=user_id)
+    except (User.DoesNotExist, ValueError, TypeError):
+        raise Http404("User not found")
+
+    if target.pk == request.user.pk:
+        messages.error(request, "You cannot deactivate your own account.")
+        return redirect("crm_admin_dashboard")
+    if target.is_superuser or target.is_staff:
+        if not request.user.is_superuser:
+            raise PermissionDenied("Only a Django superuser can change staff or superuser accounts.")
+    target.is_active = not target.is_active
+    target.save(update_fields=["is_active"])
+    logger.warning(
+        "CRM account status changed actor_id=%s target_id=%s is_active=%s",
+        request.user.pk, target.pk, target.is_active,
+    )
+    messages.success(request, f"Account {'activated' if target.is_active else 'deactivated'} successfully.")
+    return redirect("crm_admin_dashboard")
+
+
 # ---------------------------------------------------------------- list / detail / form
 @login_required
 def module_list(request, module):
@@ -367,24 +486,68 @@ def kanban(request, module):
                                                "can_edit_any": can_create(request.user)})
 
 
+
+import json
+
 @login_required
 @require_POST
 def kanban_move(request, module, pk):
-    mod = MODULES[module]
-    if not mod.kanban:
+    mod = MODULES.get(module)
+
+    if not mod or not mod.kanban:
         raise Http404
+
+    # Check permissions
     obj = get_obj(mod, pk)
+
     if not can_edit(request.user, obj):
-        return JsonResponse({"ok": False, "error": "You can't edit this record."}, status=403)
-    value = request.POST.get("value", "")
+        return JsonResponse({
+            "ok": False,
+            "error": "You can't edit this record."
+        }, status=403)
+
+    # Support both JSON and regular form submissions
+    try:
+        if request.content_type == "application/json":
+            data = json.loads(request.body or "{}")
+        else:
+            data = request.POST
+
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({
+            "ok": False,
+            "error": "Invalid request data."
+        }, status=400)
+
+    value = str(data.get("value", ""))
+
+    # Validate Kanban stage
     fld = mod.model._meta.get_field(mod.kanban)
-    if value not in dict(fld.choices) or value in mod.kanban_exclude:
-        return JsonResponse({"ok": False, "error": "Invalid value."}, status=400)
+    valid_choices = dict(fld.choices)
+
+    if value not in valid_choices or value in mod.kanban_exclude:
+        return JsonResponse({
+            "ok": False,
+            "error": "Invalid value."
+        }, status=400)
+
+    # Update stage
     setattr(obj, mod.kanban, value)
+
+    # Update opportunity probability automatically
     if mod.key == "opportunities" and value in STAGE_PROBABILITY:
         obj.probability = STAGE_PROBABILITY[value]
+
     obj.save()
-    return JsonResponse({"ok": True})
+
+    return JsonResponse({
+        "ok": True,
+        "message": "Record moved successfully.",
+        "id": str(obj.pk),
+        "value": value,
+        "label": str(valid_choices[value])
+    })
+
 
 
 # ---------------------------------------------------------------- import / export
@@ -549,70 +712,253 @@ def profile(request):
 
 
 
+# ---------------------------------------------------------------- bulk operations
+BULK_MODIFY_EXCLUDED_FIELDS = {
+    "id",
+    "pk",
+    "created_at",
+    "updated_at",
+    "created_by",
+    "converted",
+    "converted_contact",
+    "converted_account",
+    "number",
+    "lead_code",
+    "subtotal",
+    "total",
+    # Keep ownership changes in the dedicated bulk-assignment workflow.
+    "assigned_to",
+}
+
+
+def _bulk_selected_objects(request, mod, selected_ids):
+    """Return selected records only when every ID is accessible and editable."""
+    if not selected_ids:
+        return [], "Select at least one record."
+
+    # Remove duplicate IDs without changing the user's selection order.
+    selected_ids = list(dict.fromkeys(selected_ids))
+    try:
+        accessible = get_module_queryset(request, mod).filter(pk__in=selected_ids)
+        objects = list(accessible)
+    except (ValidationError, ValueError, TypeError, InvalidId):
+        return [], "One or more selected record IDs are invalid."
+    by_id = {str(obj.pk): obj for obj in objects}
+
+    # Reject the complete operation if even one submitted ID is invalid or
+    # outside the user's permitted queryset. This prevents partial surprises.
+    if len(by_id) != len(selected_ids):
+        return [], "One or more selected records are unavailable or you do not have access."
+
+    ordered_objects = [by_id[str(pk)] for pk in selected_ids]
+    if any(not can_edit(request.user, obj) for obj in ordered_objects):
+        return [], "You do not have permission to edit every selected record."
+
+    return ordered_objects, None
+
+
+def _bulk_modify_fields(mod):
+    """Build editable bulk fields from the module's existing ModelForm."""
+    ModelFormClass = form_class(mod)
+    allowed_names = set(mod.form or ())
+    fields = {}
+
+    for name, field in ModelFormClass.base_fields.items():
+        if name not in allowed_names or name in BULK_MODIFY_EXCLUDED_FIELDS:
+            continue
+        try:
+            model_field = mod.model._meta.get_field(name)
+        except Exception:
+            # Ignore non-model form fields; bulk modification is restricted
+            # to actual model fields so values can be saved consistently.
+            continue
+        if not model_field.editable or model_field.primary_key:
+            continue
+        if getattr(model_field, "auto_created", False):
+            continue
+        fields[name] = copy.deepcopy(field)
+
+    return fields
+
+
+def _bulk_modify_form_class(mod, selected_fields=None):
+    """Create a lightweight form containing only selected editable fields."""
+    available = _bulk_modify_fields(mod)
+    if selected_fields is None:
+        chosen = available
+    else:
+        selected = set(selected_fields)
+        chosen = {name: field for name, field in available.items() if name in selected}
+    return type("BulkModifyForm", (forms.Form,), chosen), set(available)
+
+
 @login_required
 @require_POST
 def bulk_assign(request, module):
-
+    """Assign selected records in any registered module to an active employee."""
     if role_of(request.user) not in ("admin", "manager"):
-        messages.error(
-            request,
-            "You don't have permission to assign records."
-        )
+        messages.error(request, "You don't have permission to assign records.")
         return redirect("list", module=module)
 
     mod = MODULES.get(module)
-
     if not mod:
         messages.error(request, "Invalid module.")
         return redirect("dashboard")
 
-    if module != "leads":
-        messages.error(
-            request,
-            "Bulk assignment is not enabled for this module."
-        )
+    try:
+        assigned_field = mod.model._meta.get_field("assigned_to")
+    except Exception:
+        messages.error(request, f"Bulk assignment is not supported for {mod.label}.")
+        return redirect("list", module=module)
+
+    if not (assigned_field.is_relation and (assigned_field.many_to_one or assigned_field.many_to_many)):
+        messages.error(request, f"Bulk assignment is not supported for {mod.label}.")
         return redirect("list", module=module)
 
     selected_ids = request.POST.getlist("selected_ids")
-    assigned_to_id = request.POST.get("assigned_to")
-
+    assigned_to_id = request.POST.get("assigned_to", "").strip()
     if not selected_ids:
-        messages.error(request, "Please select at least one lead.")
+        messages.error(request, "Please select at least one record.")
         return redirect("list", module=module)
-
     if not assigned_to_id:
         messages.error(request, "Please select an employee.")
         return redirect("list", module=module)
 
-    employee = User.objects.filter(
-        pk=assigned_to_id,
-        is_active=True
-    ).first()
-
-    if not employee:
-        messages.error(request, "Selected employee is invalid.")
+    employee = User.objects.filter(pk=assigned_to_id, is_active=True).first()
+    if employee is None:
+        messages.error(request, "Selected employee is invalid or inactive.")
         return redirect("list", module=module)
 
-    updated = mod.model.objects.filter(
-        pk__in=selected_ids
-    ).update(assigned_to=employee)
+    objects, error = _bulk_selected_objects(request, mod, selected_ids)
+    if error:
+        messages.error(request, error)
+        return redirect("list", module=module)
+
+    updated = 0
+    try:
+        for obj in objects:
+            if assigned_field.many_to_many:
+                getattr(obj, "assigned_to").set([employee])
+            else:
+                setattr(obj, "assigned_to", employee)
+                obj.save(update_fields=["assigned_to"])
+            updated += 1
+    except Exception:
+        logger.exception("Bulk assignment failed actor_id=%s module=%s", request.user.pk, module)
+        messages.error(request, "Bulk assignment could not be completed. Please check the records and try again.")
+        return redirect("list", module=module)
 
     if updated:
-        send_push_notification(
-            user=employee,
-            title="New Leads Assigned",
-            body=f"You have been assigned {updated} lead(s).",
-            data={
-                "url": "/leads/"
-            }
-        )
+        try:
+            send_push_notification(
+                user=employee,
+                title=f"New {mod.plural} Assigned",
+                body=f"You have been assigned {updated} {mod.plural.lower()} record(s).",
+                data={"url": f"/{module}/"},
+            )
+        except Exception:
+            # Assignment should remain successful even if push delivery fails.
+            logger.exception("Assignment notification failed employee_id=%s module=%s", employee.pk, module)
 
+    logger.info(
+        "Bulk assignment actor_id=%s module=%s count=%s employee_id=%s",
+        request.user.pk, module, updated, employee.pk,
+    )
     messages.success(
         request,
-        f"{updated} lead(s) assigned to "
-        f"{employee.get_full_name() or employee.username}."
+        f"{updated} {mod.label.lower()} record(s) assigned to "
+        f"{employee.get_full_name() or employee.username}.",
     )
+    return redirect("list", module=module)
 
+
+@login_required
+@require_POST
+def bulk_modify(request, module):
+    """Display and apply validated changes to selected records in a module."""
+    if role_of(request.user) not in ("admin", "manager"):
+        raise PermissionDenied("You don't have permission to bulk modify records.")
+
+    mod = MODULES.get(module)
+    if not mod:
+        raise Http404("Module not found")
+
+    selected_ids = request.POST.getlist("selected_ids")
+    objects, error = _bulk_selected_objects(request, mod, selected_ids)    
+    if error:
+        messages.error(request, error)
+        return redirect("list", module=module)
+
+    apply_changes = request.POST.get("apply_changes") == "1"
+    if not apply_changes:
+        BulkForm, available_fields = _bulk_modify_form_class(mod)
+        if not available_fields:
+            messages.error(request, f"No editable fields are configured for bulk modification in {mod.label}.")
+            return redirect("list", module=module)
+        form = BulkForm()
+        return render(request, "crm/bulk_modify.html", {
+            "module": mod,
+            "form": form,
+            "selected_ids": [str(obj.pk) for obj in objects],
+            "selected_count": len(objects),
+            "available_fields": list(available_fields),
+        })
+
+    selected_fields = request.POST.getlist("apply_fields")
+    if not selected_fields:
+        messages.error(request, "Select at least one field to update.")
+        return redirect("list", module=module)
+
+    BulkForm, available_fields = _bulk_modify_form_class(mod, selected_fields)
+    invalid_fields = set(selected_fields) - available_fields
+    if invalid_fields or not BulkForm.base_fields:
+        messages.error(request, "One or more selected fields are not allowed for bulk modification.")
+        return redirect("list", module=module)
+
+    form = BulkForm(request.POST)
+    if not form.is_valid():
+        return render(request, "crm/bulk_modify.html", {
+            "module": mod,
+            "form": form,
+            "selected_ids": [str(obj.pk) for obj in objects],
+            "selected_count": len(objects),
+            "available_fields": list(available_fields),
+            "selected_fields": selected_fields,
+            "apply_changes": True,
+        })
+
+    # Re-check permissions immediately before writing, because permissions or
+    # ownership may have changed since the selection screen was displayed.
+    objects, error = _bulk_selected_objects(request, mod, selected_ids)
+    if error:
+        messages.error(request, error)
+        return redirect("list", module=module)
+
+    updated = 0
+    try:
+        for obj in objects:
+            many_to_many_updates = []
+            for name, value in form.cleaned_data.items():
+                model_field = mod.model._meta.get_field(name)
+                if model_field.many_to_many:
+                    many_to_many_updates.append((model_field, value))
+                else:
+                    setattr(obj, name, value)
+
+            obj.save()
+            for model_field, value in many_to_many_updates:
+                model_field.save_form_data(obj, value)
+            updated += 1
+    except Exception:
+        logger.exception("Bulk modification failed actor_id=%s module=%s", request.user.pk, module)
+        messages.error(request, "Bulk modification could not be completed. Please review the selected values and try again.")
+        return redirect("list", module=module)
+
+    logger.info(
+        "Bulk modification actor_id=%s module=%s count=%s fields=%s",
+        request.user.pk, module, updated, ",".join(selected_fields),
+    )
+    messages.success(request, f"Successfully updated {updated} {mod.label.lower()} record(s).")
     return redirect("list", module=module)
 
 

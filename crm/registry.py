@@ -72,7 +72,7 @@ _MODULES = [
         groups=[("Overview", ["company", "status", "lead_source", "campaign", "title", "website"]),
                 ("Contact details", ["email", "phone_work", "phone_mobile", "city", "country"])],
         search=["first_name", "last_name", "company", "email", "title", "lead_code"], filters=["status", "lead_source"],
-        kanban="status", kanban_exclude=["Converted"], card=["company", "lead_source"], activities=True,
+        kanban="status", kanban_exclude=["Converted"], card=["title", "lead_source"], activities=True,
     ),
     Module(
         key="opportunities", model=m.Opportunity, label="Opportunity", plural="Opportunities",
