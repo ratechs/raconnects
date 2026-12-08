@@ -1,5 +1,5 @@
 
-services:
+services:    
   mongo:
     image: mongo:7
     restart: unless-stopped
@@ -14,13 +14,15 @@ services:
   web:
     build: .
     restart: unless-stopped
+    env_file:
+      - .env
     depends_on:
       mongo:
         condition: service_healthy
     ports:
       - "8000:8000"
     environment:
-      MONGODB_URI: mongodb://mongo:27017/crm
+      MONGODB_URI: mongodb+srv://lmesproject:Allahuakbar%4066@cluster0.sqbgeq4.mongodb.net/crm?retryWrites=true&w=majority
       MONGODB_NAME: crm
       DJANGO_DEBUG: "0"
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
