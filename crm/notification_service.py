@@ -11,6 +11,14 @@ logger = logging.getLogger(__name__)
 
 
 def send_push_notification(user, title, body, data=None):
+
+    # Firebase is optional. Skip notifications if it is not configured.
+    if firebase_app is None:
+        logger.warning(
+            "Push notification skipped: Firebase is not initialized."
+        )
+        return 0
+
     devices = NotificationDevice.objects.filter(
         user=user,
         is_active=True
